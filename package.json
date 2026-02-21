@@ -1,5 +1,8 @@
 {
   "name": "tidepool",
   "private": true,
-  "workspaces": ["packages/*"]
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "dev": "npm run build -w @tidepool/client && npm run dev -w @tidepool/server"
+  }
 }
