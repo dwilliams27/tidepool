@@ -76,143 +76,123 @@ export class EcoLoop {
 
     if (this.mode !== 'auto' || this.evolving) return;
 
-    // Wait 3s so user can see the result, then evolve
-    setTimeout(() => this.evolveLoser(msg), 3000);
+    // Wait 3s so user can see the result, then evolve all warriors
+    setTimeout(() => this.evolveAll(msg), 3000);
   }
 
-  private async evolveLoser(msg: BattleEndMessage) {
+  private async evolveAll(msg: BattleEndMessage) {
     if (this.evolving) return;
     this.evolving = true;
 
     const warriors = this.gameLoop.getWarriors();
+    this.generation++;
 
-    // Determine loser index: if there's a winner, loser is the other one. On draw, evolve warrior[0].
-    let loserIndex: number;
-    if (msg.winner) {
-      loserIndex = warriors.findIndex(w => w.id !== msg.winner);
-      if (loserIndex === -1) loserIndex = 0;
-    } else {
-      loserIndex = 0;
-    }
+    for (let i = 0; i < warriors.length; i++) {
+      const warrior = warriors[i];
+      const opponents = warriors.filter((_, j) => j !== i);
+      const source = this.warriorSources.get(warrior.id) ?? this.warriorSources.get(warrior.lineageId ?? '');
 
-    const loser = warriors[loserIndex];
-    const opponentIndex = loserIndex === 0 ? 1 : 0;
-    const opponent = warriors[opponentIndex];
-    const loserSource = this.warriorSources.get(loser.id) ?? this.warriorSources.get(loser.lineageId ?? '');
-
-    if (!loserSource) {
-      console.error(`No source found for warrior ${loser.name} (${loser.id})`);
-      this.evolving = false;
-      this.broadcast?.({
-        type: 'evolutionError',
-        warriorName: loser.name,
-        error: 'No source code available for this warrior',
-        willRetry: false,
-      });
-      setTimeout(() => this.restartBattle(), 2000);
-      return;
-    }
-
-    const opponentSource = this.warriorSources.get(opponent.id) ?? this.warriorSources.get(opponent.lineageId ?? '') ?? '';
-
-    // Broadcast evolution start
-    this.broadcast?.({
-      type: 'evolutionStart',
-      warriorId: loser.id,
-      warriorName: loser.name,
-      generation: this.generation + 1,
-    });
-
-    const start = performance.now();
-
-    try {
-      const result = await evolveWarrior({
-        warrior: loser,
-        warriorSource: loserSource,
-        battleResults: [{
-          result: msg.winner === loser.id ? 'win' : msg.winner === null ? 'draw' : 'loss',
-          finalStateText: '',
-          totalCycles: msg.totalCycles,
-          survivingProcesses: 0,
-        }],
-        opponents: [{ name: opponent.name, source: opponentSource }],
-        generation: loser.generation ?? this.generation,
-        client: this.client,
-      });
-
-      const durationMs = Math.round(performance.now() - start);
-
-      // Record cost
-      this.costTracker.record({
-        client: result.cost.client,
-        model: result.cost.model,
-        usage: result.cost.usage,
-        purpose: result.cost.purpose,
-        durationMs: result.cost.durationMs,
-      });
-
-      if (result.success && result.warrior && result.cleanSource) {
-        this.generation++;
-
-        // Stamp the new warrior with a unique ID
-        const newWarrior: Warrior = {
-          ...result.warrior,
-          id: `${result.warrior.id}-gen${this.generation}`,
-        };
-
-        // Store the new source
-        this.warriorSources.set(newWarrior.id, result.cleanSource);
-
-        // Replace in game loop
-        this.gameLoop.replaceWarrior(loserIndex, newWarrior);
-
-        const costSummary = this.costTracker.getSummary();
-
-        this.broadcast?.({
-          type: 'evolutionComplete',
-          oldWarriorName: loser.name,
-          newWarriorName: newWarrior.name,
-          generation: this.generation,
-          durationMs,
-          costUsd: costSummary.totalEstimatedCostUsd,
-        });
-
-        console.log(`Evolution gen ${this.generation}: ${loser.name} → ${newWarrior.name} (${durationMs}ms, $${costSummary.totalEstimatedCostUsd.toFixed(4)})`);
-
-        // Wait 2s then start next battle
-        setTimeout(() => {
-          this.evolving = false;
-          this.restartBattle();
-        }, 2000);
-      } else {
-        console.error(`Evolution failed: ${result.error}`);
+      if (!source) {
+        console.error(`No source found for warrior ${warrior.name} (${warrior.id}), skipping`);
         this.broadcast?.({
           type: 'evolutionError',
-          warriorName: loser.name,
-          error: result.error ?? 'Unknown error',
+          warriorName: warrior.name,
+          error: 'No source code available',
           willRetry: false,
         });
-
-        setTimeout(() => {
-          this.evolving = false;
-          this.restartBattle();
-        }, 2000);
+        continue;
       }
-    } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      console.error(`Evolution error: ${errorMsg}`);
+
+      const opponentInfos = opponents.map(opp => ({
+        name: opp.name,
+        source: this.warriorSources.get(opp.id) ?? this.warriorSources.get(opp.lineageId ?? '') ?? '',
+      }));
+
       this.broadcast?.({
-        type: 'evolutionError',
-        warriorName: loser.name,
-        error: errorMsg,
-        willRetry: false,
+        type: 'evolutionStart',
+        warriorId: warrior.id,
+        warriorName: warrior.name,
+        generation: this.generation,
       });
 
-      setTimeout(() => {
-        this.evolving = false;
-        this.restartBattle();
-      }, 2000);
+      const start = performance.now();
+
+      try {
+        const battleResult = msg.winner === warrior.id ? 'win' as const
+          : msg.winner === null ? 'draw' as const
+          : 'loss' as const;
+
+        const result = await evolveWarrior({
+          warrior,
+          warriorSource: source,
+          battleResults: [{
+            result: battleResult,
+            finalStateText: '',
+            totalCycles: msg.totalCycles,
+            survivingProcesses: 0,
+          }],
+          opponents: opponentInfos,
+          generation: warrior.generation ?? this.generation - 1,
+          client: this.client,
+        });
+
+        const durationMs = Math.round(performance.now() - start);
+
+        this.costTracker.record({
+          client: result.cost.client,
+          model: result.cost.model,
+          usage: result.cost.usage,
+          purpose: result.cost.purpose,
+          durationMs: result.cost.durationMs,
+        });
+
+        if (result.success && result.warrior && result.cleanSource) {
+          const newWarrior: Warrior = {
+            ...result.warrior,
+            id: `${result.warrior.id}-gen${this.generation}`,
+          };
+
+          this.warriorSources.set(newWarrior.id, result.cleanSource);
+          this.gameLoop.replaceWarrior(i, newWarrior);
+
+          const costSummary = this.costTracker.getSummary();
+
+          this.broadcast?.({
+            type: 'evolutionComplete',
+            oldWarriorName: warrior.name,
+            newWarriorName: newWarrior.name,
+            generation: this.generation,
+            durationMs,
+            costUsd: costSummary.totalEstimatedCostUsd,
+          });
+
+          console.log(`Evolution gen ${this.generation}: ${warrior.name} → ${newWarrior.name} (${durationMs}ms, $${costSummary.totalEstimatedCostUsd.toFixed(4)})`);
+        } else {
+          console.error(`Evolution failed for ${warrior.name}: ${result.error}`);
+          this.broadcast?.({
+            type: 'evolutionError',
+            warriorName: warrior.name,
+            error: result.error ?? 'Unknown error',
+            willRetry: false,
+          });
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        console.error(`Evolution error for ${warrior.name}: ${errorMsg}`);
+        this.broadcast?.({
+          type: 'evolutionError',
+          warriorName: warrior.name,
+          error: errorMsg,
+          willRetry: false,
+        });
+      }
     }
+
+    // Wait 2s then start next battle
+    setTimeout(() => {
+      this.evolving = false;
+      this.restartBattle();
+    }, 2000);
   }
 
   private restartBattle() {
