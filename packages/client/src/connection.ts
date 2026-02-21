@@ -4,6 +4,8 @@ export interface HelloMessage {
   gridWidth: number;
   gridHeight: number;
   warriors: { id: string; name: string; colorIndex: number }[];
+  generation: number;
+  mode: 'manual' | 'auto';
 }
 
 export interface FrameMessage {
@@ -23,12 +25,44 @@ export interface BattleEndMessage {
   totalCycles: number;
 }
 
-export type ServerMessage = HelloMessage | FrameMessage | BattleEndMessage;
+export interface EvolutionStartMessage {
+  type: 'evolutionStart';
+  warriorId: string;
+  warriorName: string;
+  generation: number;
+}
+
+export interface EvolutionCompleteMessage {
+  type: 'evolutionComplete';
+  oldWarriorName: string;
+  newWarriorName: string;
+  generation: number;
+  durationMs: number;
+  costUsd: number;
+}
+
+export interface EvolutionErrorMessage {
+  type: 'evolutionError';
+  warriorName: string;
+  error: string;
+  willRetry: boolean;
+}
+
+export type ServerMessage =
+  | HelloMessage
+  | FrameMessage
+  | BattleEndMessage
+  | EvolutionStartMessage
+  | EvolutionCompleteMessage
+  | EvolutionErrorMessage;
 
 export interface ConnectionCallbacks {
   onHello: (msg: HelloMessage) => void;
   onFrame: (msg: FrameMessage) => void;
   onBattleEnd: (msg: BattleEndMessage) => void;
+  onEvolutionStart?: (msg: EvolutionStartMessage) => void;
+  onEvolutionComplete?: (msg: EvolutionCompleteMessage) => void;
+  onEvolutionError?: (msg: EvolutionErrorMessage) => void;
 }
 
 export class Connection {
@@ -54,6 +88,15 @@ export class Connection {
           break;
         case 'battleEnd':
           this.callbacks.onBattleEnd(msg);
+          break;
+        case 'evolutionStart':
+          this.callbacks.onEvolutionStart?.(msg);
+          break;
+        case 'evolutionComplete':
+          this.callbacks.onEvolutionComplete?.(msg);
+          break;
+        case 'evolutionError':
+          this.callbacks.onEvolutionError?.(msg);
           break;
       }
     };

@@ -41,6 +41,8 @@ export interface HelloMessage {
   gridWidth: number;
   gridHeight: number;
   warriors: WarriorInfo[];
+  generation: number;
+  mode: 'manual' | 'auto';
 }
 
 export interface FrameMessage {
@@ -60,7 +62,36 @@ export interface BattleEndMessage {
   totalCycles: number;
 }
 
-export type ServerMessage = HelloMessage | FrameMessage | BattleEndMessage;
+export interface EvolutionStartMessage {
+  type: 'evolutionStart';
+  warriorId: string;
+  warriorName: string;
+  generation: number;
+}
+
+export interface EvolutionCompleteMessage {
+  type: 'evolutionComplete';
+  oldWarriorName: string;
+  newWarriorName: string;
+  generation: number;
+  durationMs: number;
+  costUsd: number;
+}
+
+export interface EvolutionErrorMessage {
+  type: 'evolutionError';
+  warriorName: string;
+  error: string;
+  willRetry: boolean;
+}
+
+export type ServerMessage =
+  | HelloMessage
+  | FrameMessage
+  | BattleEndMessage
+  | EvolutionStartMessage
+  | EvolutionCompleteMessage
+  | EvolutionErrorMessage;
 
 export class GameLoop {
   private warriors: Warrior[];
@@ -81,13 +112,32 @@ export class GameLoop {
     this.reset();
   }
 
-  getHelloMessage(): HelloMessage {
+  getHelloMessage(generation: number = 0, mode: 'manual' | 'auto' = 'manual'): HelloMessage {
     return {
       type: 'hello',
       coreSize: CORE_SIZE,
       gridWidth: GRID_WIDTH,
       gridHeight: GRID_HEIGHT,
       warriors: this.warriorInfos,
+      generation,
+      mode,
+    };
+  }
+
+  getWarriors(): Warrior[] {
+    return this.warriors;
+  }
+
+  getState(): CoreState | null {
+    return this.state;
+  }
+
+  replaceWarrior(index: number, warrior: Warrior) {
+    this.warriors[index] = warrior;
+    this.warriorInfos[index] = {
+      id: warrior.id,
+      name: warrior.name,
+      colorIndex: index,
     };
   }
 

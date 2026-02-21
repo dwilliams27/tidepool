@@ -11,7 +11,8 @@
     "build": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "evolve": "tsx bin/evolve.ts"
+    "evolve": "tsx bin/evolve.ts",
+    "demo": "node --env-file=../../.env --import tsx/esm bin/evolve.ts --warrior ../../warriors/imp.red --opponent ../../warriors/dwarf.red --backend anthropic --generations 1"
   },
   "dependencies": {
     "@tidepool/vm": "*",

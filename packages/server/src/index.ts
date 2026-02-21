@@ -2,9 +2,11 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadWarriors } from './warriors.js';
+import { loadWarriors, loadWarriorSources } from './warriors.js';
 import { GameLoop } from './game-loop.js';
+import { EcoLoop } from './eco-loop.js';
 import { setupWebSocket } from './ws.js';
+import { createClient } from '@tidepool/intelligence';
 
 const PORT = parseInt(process.env.PORT ?? '3000', 10);
 
@@ -25,10 +27,19 @@ const MIME: Record<string, string> = {
 // Load warriors
 console.log(`Loading warriors from ${warriorsDir}`);
 const warriors = loadWarriors(warriorsDir);
+const warriorSources = loadWarriorSources(warriorsDir);
 console.log(`Loaded ${warriors.length} warriors: ${warriors.map(w => w.name).join(', ')}`);
 
-// Create game loop
-const gameLoop = new GameLoop(warriors);
+// Create LLM client
+const backend = (process.env.LLM_BACKEND ?? 'anthropic') as 'mlx' | 'anthropic';
+const llmClient = createClient(backend, {
+  apiKey: process.env.ANTHROPIC_API_KEY,
+  mlxUrl: process.env.MLX_URL,
+});
+console.log(`LLM backend: ${backend} (${llmClient.name})`);
+
+// Create eco loop
+const ecoLoop = new EcoLoop(warriors, llmClient, warriorSources);
 
 // HTTP server for static files
 const server = createServer((req, res) => {
@@ -63,7 +74,7 @@ const server = createServer((req, res) => {
 });
 
 // WebSocket
-setupWebSocket(server, gameLoop);
+setupWebSocket(server, ecoLoop);
 
 server.listen(PORT, () => {
   console.log(`Tidepool server running at http://localhost:${PORT}`);

@@ -4,12 +4,21 @@ export class Controls {
   private connection: Connection;
   private speedSlider: HTMLInputElement;
   private speedDisplay: HTMLElement;
+  private modeBtn: HTMLButtonElement;
+  private currentMode: 'manual' | 'auto' = 'manual';
 
   constructor(connection: Connection) {
     this.connection = connection;
     this.speedSlider = document.getElementById('speed-slider') as HTMLInputElement;
     this.speedDisplay = document.getElementById('speed-display')!;
+    this.modeBtn = document.getElementById('btn-mode') as HTMLButtonElement;
     this.bind();
+  }
+
+  setMode(mode: 'manual' | 'auto') {
+    this.currentMode = mode;
+    this.modeBtn.textContent = mode === 'auto' ? 'Auto-Evolving' : 'Manual';
+    this.modeBtn.classList.toggle('active', mode === 'auto');
   }
 
   private bind() {
@@ -27,6 +36,11 @@ export class Controls {
 
     document.getElementById('btn-reset')!.addEventListener('click', () => {
       this.connection.send({ type: 'reset' });
+    });
+
+    this.modeBtn.addEventListener('click', () => {
+      const newMode = this.currentMode === 'manual' ? 'auto' : 'manual';
+      this.connection.send({ type: 'mode', mode: newMode });
     });
 
     this.speedSlider.addEventListener('input', () => {

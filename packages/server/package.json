@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx src/index.ts"
+    "dev": "tsx --env-file=../../.env src/index.ts"
   },
   "dependencies": {
     "@tidepool/vm": "*",
+    "@tidepool/intelligence": "*",
     "ws": "^8.18.0"
   },
   "devDependencies": {
